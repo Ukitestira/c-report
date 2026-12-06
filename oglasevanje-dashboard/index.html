@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Učinkovitost oglaševanja – nadzorna plošča</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+:root {
+  color-scheme: light;
+  --brand: #e2001a;          /* poudarek blagovne znamke – zamenjajte po CGP */
+  --page: #f6f6f6;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --border: #dcdcdc;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --good: #006c10;
+  --bad: #c22b2c;
+  --warn-bg: #fff4d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --border: #333;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --good: #0aac23;
+    --bad: #eb6263;
+    --warn-bg: #3a2f10;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--page); color: var(--ink); }
+header { background: var(--brand); color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+header .sub { opacity: .85; font-size: 13px; }
+header .spacer { flex: 1; }
+header button { background: #fff; color: var(--brand); border: 0; }
+main { max-width: 1400px; margin: 0 auto; padding: 16px 24px 48px; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { border: 1px solid var(--border); background: var(--surface); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+select, input, textarea { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 10px 14px; font-weight: 600; color: var(--ink-2); }
+.tabs button.active { color: var(--ink); border-bottom-color: var(--brand); }
+.filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 16px; }
+.filters label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-2); gap: 3px; }
+.banner { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.kpi .l { font-size: 12px; color: var(--ink-2); }
+.kpi .v { font-size: 22px; font-weight: 650; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.kpi .d { font-size: 12px; color: var(--ink-2); }
+.up { color: var(--good); } .down { color: var(--bad); }
+.grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 4px; }
+.card .hint { font-size: 12px; color: var(--ink-2); margin: 0 0 10px; }
+.card-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+.chart { position: relative; height: 300px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 12px; color: var(--ink-2); font-weight: 600; cursor: pointer; user-select: none; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: color-mix(in srgb, var(--series-1) 8%, transparent); }
+tbody tr.sel { background: color-mix(in srgb, var(--series-1) 16%, transparent); }
+tfoot td { font-weight: 650; border-top: 2px solid var(--border); }
+td input.cost { width: 90px; text-align: right; padding: 3px 6px; }
+.findings { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.finding { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; position: relative; }
+.finding .cat { padding-right: 64px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
+.finding h3 { font-size: 15px; margin: 4px 0; }
+.finding .val { font-size: 24px; font-weight: 650; }
+.finding .src { font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+.finding .tag { display: inline-block; font-size: 11px; background: var(--warn-bg); padding: 1px 6px; border-radius: 4px; }
+.finding .acts { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.finding .acts button { padding: 2px 6px; font-size: 12px; }
+dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); max-width: 560px; width: 92vw; }
+dialog form { display: grid; gap: 10px; }
+dialog label { display: grid; gap: 3px; font-size: 12px; color: var(--ink-2); }
+dialog .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+dialog menu { display: flex; justify-content: end; gap: 8px; padding: 0; margin: 6px 0 0; }
+.hidden { display: none !important; }
+.status { font-size: 12px; }
+code { background: var(--page); padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Učinkovitost oglaševanja</h1>
+    <div class="sub" id="srcLabel">Vir: demo podatki</div>
+  </div>
+  <div class="spacer"></div>
+  <button id="btnSettings">⚙ Povezava z Google Analytics</button>
+</header>
+
+<main>
+  <div class="tabs" role="tablist">
+    <button class="active" data-tab="perf">Učinek oglaševanja</button>
+    <button data-tab="research">Letne ugotovitve raziskav</button>
+  </div>
+
+  <!-- ================= ZAVIHEK: UČINEK ================= -->
+  <section id="tab-perf">
+    <div class="banner" id="demoBanner">
+      Prikazani so <b>demo podatki</b> (izmišljene kampanje in številke). Za prave podatke odprite
+      <b>⚙ Povezava z Google Analytics</b> ali uvozite CSV izvoz.
+    </div>
+
+    <div class="filters">
+      <label>Obdobje
+        <select id="fPreset">
+          <option value="30">Zadnjih 30 dni</option>
+          <option value="90" selected>Zadnjih 90 dni</option>
+          <option value="ytd">Letos (YTD)</option>
+          <option value="365">Zadnjih 12 mesecev</option>
+          <option value="lastyear">Lansko leto</option>
+          <option value="custom">Po meri …</option>
+        </select>
+      </label>
+      <label>Od <input type="date" id="fFrom"></label>
+      <label>Do <input type="date" id="fTo"></label>
+      <label>Kanal
+        <select id="fChannel"><option value="">Vsi kanali</option></select>
+      </label>
+      <label>Kampanja
+        <select id="fCampaign"><option value="">Vse kampanje (skupaj)</option></select>
+      </label>
+      <button id="btnReload" class="hidden">↻ Osveži iz GA4</button>
+      <span class="status" id="status"></span>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 id="trendTitle">Trend</h2>
+            <p class="hint">Dnevne vrednosti; črtkano = enako dolgo predhodno obdobje.</p>
+          </div>
+          <select id="trendMetric"></select>
+        </div>
+        <div class="chart"><canvas id="trendChart" aria-label="Trend izbrane metrike"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Po kanalih</h2>
+        <p class="hint" id="channelHint">Seje po privzetih skupinah kanalov (GA4).</p>
+        <div class="chart"><canvas id="channelChart" aria-label="Metrika po kanalih"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Primerjava kampanj</h2>
+          <p class="hint">Razvrščeno po izbrani metriki.</p>
+        </div>
+        <select id="campMetric"></select>
+      </div>
+      <div class="chart" id="campChartWrap"><canvas id="campChart" aria-label="Primerjava kampanj"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Kampanje – podrobno</h2>
+          <p class="hint">Klik na vrstico izbere kampanjo. Stolpec <b>Dodatni stroški</b> je za medijske stroške, ki jih GA4 ne pozna
+            (Meta, LinkedIn, zunanje oglaševanje, tisk …) – vnesite znesek za izbrano obdobje; shrani se v brskalnik.</p>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button id="btnCsvIn">Uvozi CSV</button>
+          <button id="btnCsvOut">Izvozi CSV</button>
+          <input type="file" id="csvFile" accept=".csv,text/csv" class="hidden">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="campTable">
+          <thead></thead><tbody></tbody><tfoot></tfoot>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ZAVIHEK: RAZISKAVE ================= -->
+  <section id="tab-research" class="hidden">
+    <div class="filters">
+      <label>Leto <select id="rYear"></select></label>
+      <button class="primary" id="btnAddFinding">+ Dodaj ugotovitev</button>
+      <button id="btnAddYear">+ Novo leto</button>
+      <button id="btnResOut">Izvozi (JSON)</button>
+      <button id="btnResIn">Uvozi (JSON)</button>
+      <input type="file" id="resFile" accept=".json,application/json" class="hidden">
+    </div>
+
+    <div class="card">
+      <h2 id="yearSummaryTitle">Oglaševanje v letu</h2>
+      <p class="hint">Letni seštevek iz Google Analytics (oz. naloženih podatkov) – za primerjavo z ugotovitvami raziskav.</p>
+      <div class="kpis" id="yearKpis" style="margin-bottom:0"></div>
+    </div>
+
+    <div class="card">
+      <h2>Ključni kazalniki raziskav skozi leta</h2>
+      <p class="hint">Ugotovitve z enakim naslovom in številsko vrednostjo se povežejo v časovno vrsto.</p>
+      <div class="filters" style="margin-bottom:8px">
+        <label>Kazalnik <select id="rMetric"></select></label>
+      </div>
+      <div class="chart" style="height:240px"><canvas id="researchChart" aria-label="Kazalnik raziskave skozi leta"></canvas></div>
+    </div>
+
+    <h2 style="font-size:15px">Ugotovitve</h2>
+    <div class="findings" id="findings"></div>
+  </section>
+</main>
+
+<!-- ================= NASTAVITVE GA4 ================= -->
+<dialog id="dlgSettings">
+  <form method="dialog" id="formSettings">
+    <h2 style="margin:0">Povezava z Google Analytics 4</h2>
+    <p class="hint" style="margin:0;font-size:12px;color:var(--ink-2)">
+      Potrebujete OAuth Client ID (tip <i>Web application</i>) v Google Cloud projektu z omogočenim
+      <b>Google Analytics Data API</b> ter ID lastnosti GA4 (Admin → Property settings). Podrobna navodila so v <code>README.md</code>.
+    </p>
+    <label>OAuth Client ID <input id="sClient" placeholder="123456-abc.apps.googleusercontent.com" required></label>
+    <label>GA4 Property ID <input id="sProperty" placeholder="npr. 312345678" required pattern="\d+"></label>
+    <label>Dimenzija kampanje
+      <select id="sCampDim">
+        <option value="sessionCampaignName">sessionCampaignName (UTM / vse kampanje)</option>
+        <option value="sessionGoogleAdsCampaignName">sessionGoogleAdsCampaignName (samo Google Ads)</option>
+      </select>
+    </label>
+    <label>Konverzije (ključni dogodek)
+      <input id="sEvent" placeholder="prazno = vsi ključni dogodki; ali npr. oddaja_obrazca_kredit">
+    </label>
+    <label style="grid-template-columns:auto 1fr;align-items:center;display:grid;color:var(--ink)">
+      <input type="checkbox" id="sAds" checked style="margin-right:6px"> Uvozi tudi stroške/klike/prikaze Google Ads (zahteva povezan Google Ads račun)
+    </label>
+    <menu>
+      <button value="cancel" formnovalidate>Prekliči</button>
+      <button id="btnDemo" type="button">Nazaj na demo</button>
+      <button class="primary" id="btnConnect" value="ok">Poveži in naloži</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- ================= UREJANJE UGOTOVITVE ================= -->
+<dialog id="dlgFinding">
+  <form method="dialog" id="formFinding">
+    <h2 style="margin:0" id="dlgFindingTitle">Ugotovitev raziskave</h2>
+    <div class="row">
+      <label>Leto <input id="ffYear" type="number" min="2000" max="2100" required></label>
+      <label>Področje
+        <input id="ffCat" list="catList" required placeholder="npr. Prepoznavnost blagovne znamke">
+        <datalist id="catList">
+          <option>Prepoznavnost blagovne znamke</option>
+          <option>Priklic oglaševanja</option>
+          <option>Zadovoljstvo strank</option>
+          <option>NPS</option>
+          <option>Digitalne navade</option>
+          <option>Namera nakupa / uporabe</option>
+          <option>Imidž in zaupanje</option>
+          <option>Tržni delež</option>
+        </datalist>
+      </label>
+    </div>
+    <label>Naslov kazalnika <input id="ffTitle" required placeholder="npr. Spontana prepoznavnost blagovne znamke"></label>
+    <div class="row">
+      <label>Vrednost (število) <input id="ffVal" type="number" step="any" placeholder="npr. 34"></label>
+      <label>Enota <input id="ffUnit" placeholder="%, točke, …"></label>
+    </div>
+    <label>Ugotovitev / interpretacija <textarea id="ffText" rows="3"></textarea></label>
+    <label>Vir (raziskava, izvajalec, vzorec) <input id="ffSrc" placeholder="npr. Letna raziskava imidža, n=1.000"></label>
+    <label style="grid-template-columns:auto 1fr;align-items:center;display:grid;color:var(--ink)">
+      <input type="checkbox" id="ffExample" style="margin-right:6px"> Označi kot primer (ni dejanski podatek)
+    </label>
+    <menu>
+      <button value="cancel" formnovalidate>Prekliči</button>
+      <button class="primary" value="ok">Shrani</button>
+    </menu>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+/* ===================================================================
+   POMOŽNE FUNKCIJE
+   =================================================================== */
+const $ = (s) => document.querySelector(s);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem("adsdash." + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { localStorage.setItem("adsdash." + k, JSON.stringify(v)); }
+};
+const nf0 = new Intl.NumberFormat("sl-SI", { maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat("sl-SI", { maximumFractionDigits: 2 });
+const eur = new Intl.NumberFormat("sl-SI", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const eur2 = new Intl.NumberFormat("sl-SI", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = (v) => v == null || !isFinite(v) ? "–" : nf2.format(v * 100) + " %";
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ===================================================================
+   PODATKOVNI MODEL
+   vrstica: {date, campaign, channel, sessions, users, engaged, conv, revenue, impressions, clicks, cost}
+   =================================================================== */
+const NUM_FIELDS = ["sessions", "users", "engaged", "conv", "revenue", "impressions", "clicks", "cost"];
+let ROWS = [];
+let SOURCE = "demo";
+
+const METRICS = {
+  impressions: { label: "Prikazi", fmt: nf0.format },
+  clicks:      { label: "Kliki", fmt: nf0.format },
+  ctr:         { label: "CTR", fmt: pct, ratio: true },
+  cost:        { label: "Stroški", fmt: eur.format, neutral: true },
+  cpc:         { label: "CPC", fmt: eur2.format, ratio: true, lowerBetter: true },
+  sessions:    { label: "Seje", fmt: nf0.format },
+  users:       { label: "Uporabniki", fmt: nf0.format },
+  engRate:     { label: "Stopnja angažiranosti", fmt: pct, ratio: true },
+  conv:        { label: "Konverzije", fmt: nf0.format },
+  convRate:    { label: "Stopnja konverzije", fmt: pct, ratio: true },
+  cpa:         { label: "Cena na konverzijo (CPA)", fmt: eur2.format, ratio: true, lowerBetter: true },
+  revenue:     { label: "Vrednost konverzij", fmt: eur.format },
+  roas:        { label: "ROAS", fmt: (v) => v == null || !isFinite(v) ? "–" : nf2.format(v) + "×", ratio: true }
+};
+
+function derive(t) {
+  const div = (a, b) => (b ? a / b : null);
+  t.ctr = div(t.clicks, t.impressions);
+  t.cpc = div(t.cost, t.clicks);
+  t.engRate = div(t.engaged, t.sessions);
+  t.convRate = div(t.conv, t.sessions);
+  t.cpa = div(t.cost, t.conv);
+  t.roas = div(t.revenue, t.cost);
+  return t;
+}
+// GA4 sistemske vrednosti, ki niso prave kampanje
+const isNonCampaign = (c) => !c || /^\((not set|direct|organic|referral|none|not provided|cross-network)\)$/i.test(c);
+function empty() { const o = {}; NUM_FIELDS.forEach((f) => (o[f] = 0)); return o; }
+function sum(rows) { const t = empty(); for (const r of rows) for (const f of NUM_FIELDS) t[f] += r[f] || 0; return t; }
+
+/* ---------- demo podatki (izmišljeni) ---------- */
+function makeDemo() {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const camps = [
+    { name: "Stanovanjski kredit – pomlad", ch: "Paid Search", start: "03-01", end: "05-31", imp: 9000, ctr: 0.045, cpc: 0.62, cr: 0.035, val: 140 },
+    { name: "Mobilna banka – aplikacija", ch: "Paid Social", start: "01-15", end: "12-31", imp: 22000, ctr: 0.011, cpc: 0.38, cr: 0.06, val: 25 },
+    { name: "Varčevanje za mlade", ch: "Paid Social", start: "08-15", end: "10-15", imp: 15000, ctr: 0.014, cpc: 0.41, cr: 0.028, val: 40 },
+    { name: "Gotovinski kredit – jesen", ch: "Paid Search", start: "09-01", end: "11-30", imp: 7000, ctr: 0.052, cpc: 0.71, cr: 0.031, val: 95 },
+    { name: "Blagovna znamka – video", ch: "Display", start: "01-01", end: "12-31", imp: 40000, ctr: 0.004, cpc: 0.55, cr: 0.008, val: 15 },
+    { name: "Kartice – praznični nakupi", ch: "Display", start: "11-15", end: "12-31", imp: 18000, ctr: 0.007, cpc: 0.48, cr: 0.02, val: 30 },
+    { name: "Investicijski skladi", ch: "Paid Search", start: "02-01", end: "06-30", imp: 4000, ctr: 0.038, cpc: 0.95, cr: 0.022, val: 180 }
+  ];
+  const rows = [];
+  const today = iso(new Date());
+  for (let d = "2025-01-01"; d <= today; d = addDays(d, 1)) {
+    const md = d.slice(5), dow = new Date(d).getUTCDay();
+    const yr = d.startsWith("2026") ? 1.12 : 1;
+    for (const c of camps) {
+      if (md < c.start || md > c.end) continue;
+      const k = (0.75 + rnd() * 0.5) * (dow === 0 || dow === 6 ? 0.7 : 1) * yr;
+      const impressions = Math.round(c.imp * k);
+      const clicks = Math.round(impressions * c.ctr * (0.85 + rnd() * 0.3));
+      const sessions = Math.round(clicks * (0.85 + rnd() * 0.1));
+      const conv = Math.round(sessions * c.cr * (0.6 + rnd() * 0.8));
+      rows.push({
+        date: d, campaign: c.name, channel: c.ch, impressions, clicks,
+        cost: +(clicks * c.cpc * (0.9 + rnd() * 0.2)).toFixed(2),
+        sessions, users: Math.round(sessions * 0.82), engaged: Math.round(sessions * (0.45 + rnd() * 0.25)),
+        conv, revenue: conv * c.val
+      });
+    }
+    // organski / neplačani promet brez kampanje
+    for (const [ch, base] of [["Organic Search", 2600], ["Direct", 1900], ["Referral", 300], ["Email", 250]]) {
+      const sessions = Math.round(base * (0.8 + rnd() * 0.4) * (dow === 0 || dow === 6 ? 0.6 : 1));
+      rows.push({ date: d, campaign: "(not set)", channel: ch, sessions, users: Math.round(sessions * 0.7),
+        engaged: Math.round(sessions * 0.6), conv: Math.round(sessions * 0.012), revenue: Math.round(sessions * 0.012) * 50,
+        impressions: 0, clicks: 0, cost: 0 });
+    }
+  }
+  return rows;
+}
+
+/* ===================================================================
+   GOOGLE ANALYTICS 4 – Data API (runReport)
+   =================================================================== */
+let tokenClient = null, accessToken = null;
+const settings = LS.get("ga", { client: "", property: "", campDim: "sessionCampaignName", event: "", ads: true });
+
+function requestToken() {
+  return new Promise((resolve, reject) => {
+    if (!window.google || !google.accounts || !google.accounts.oauth2) {
+      return reject(new Error("Google knjižnica za prijavo se ni naložila (preverite internet / blokatorje)."));
+    }
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: settings.client,
+      scope: "https://www.googleapis.com/auth/analytics.readonly",
+      callback: (resp) => resp.error ? reject(new Error(resp.error_description || resp.error)) : resolve((accessToken = resp.access_token))
+    });
+    tokenClient.requestAccessToken({ prompt: accessToken ? "" : "consent" });
+  });
+}
+
+async function runReport(body) {
+  const all = [];
+  let offset = 0;
+  const limit = 100000;
+  while (true) {
+    const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${settings.property}:runReport`, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, limit, offset })
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error?.message || res.statusText);
+    const dims = json.dimensionHeaders.map((h) => h.name), mets = json.metricHeaders.map((h) => h.name);
+    for (const r of json.rows || []) {
+      const o = {};
+      dims.forEach((n, i) => (o[n] = r.dimensionValues[i].value));
+      mets.forEach((n, i) => (o[n] = +r.metricValues[i].value || 0));
+      all.push(o);
+    }
+    offset += limit;
+    if (offset >= (json.rowCount || 0)) break;
+  }
+  return all;
+}
+
+async function loadGA(from, to) {
+  if (!accessToken) await requestToken();
+  setStatus("Nalagam podatke iz GA4 …");
+  const cd = settings.campDim;
+  const gaDate = (s) => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+  const convMetric = settings.event ? "keyEvents:" + settings.event : "keyEvents";
+  const valMetric = settings.event ? "totalRevenue" : "totalRevenue";
+  const base = await runReport({
+    dateRanges: [{ startDate: from, endDate: to }],
+    dimensions: [{ name: "date" }, { name: cd }, { name: "sessionDefaultChannelGroup" }],
+    metrics: ["sessions", "totalUsers", "engagedSessions", convMetric, valMetric].map((name) => ({ name }))
+  });
+  const rows = base.map((r) => ({
+    date: gaDate(r.date), campaign: r[cd], channel: r.sessionDefaultChannelGroup,
+    sessions: r.sessions, users: r.totalUsers, engaged: r.engagedSessions, conv: r[convMetric], revenue: r[valMetric],
+    impressions: 0, clicks: 0, cost: 0
+  }));
+  let adsNote = "";
+  if (settings.ads) {
+    try {
+      const ads = await runReport({
+        dateRanges: [{ startDate: from, endDate: to }],
+        dimensions: [{ name: "date" }, { name: cd }],
+        metrics: ["advertiserAdImpressions", "advertiserAdClicks", "advertiserAdCost"].map((name) => ({ name }))
+      });
+      for (const r of ads) {
+        if (!r.advertiserAdImpressions && !r.advertiserAdClicks && !r.advertiserAdCost) continue;
+        rows.push({ date: gaDate(r.date), campaign: r[cd], channel: "", sessions: 0, users: 0, engaged: 0, conv: 0, revenue: 0,
+          impressions: r.advertiserAdImpressions, clicks: r.advertiserAdClicks, cost: r.advertiserAdCost });
+      }
+    } catch (e) {
+      adsNote = " Stroški Google Ads niso na voljo: " + e.message;
+    }
+  }
+  return { rows, adsNote };
+}
+
+/* ===================================================================
+   STANJE FILTROV
+   =================================================================== */
+const state = {
+  from: null, to: null, channel: "", campaign: "",
+  trendMetric: "sessions", campMetric: "conv",
+  sortKey: "cost", sortDir: -1
+};
+let manualCosts = LS.get("manualCosts", {}); // ključ: "from|to|kampanja" -> €
+
+function presetRange(p) {
+  const today = iso(new Date());
+  const y = today.slice(0, 4);
+  if (p === "ytd") return [y + "-01-01", today];
+  if (p === "lastyear") return [(y - 1) + "-01-01", (y - 1) + "-12-31"];
+  return [addDays(today, -(+p) + 1), today];
+}
+
+function filtered(from, to, { ignoreCampaign = false } = {}) {
+  return ROWS.filter((r) => r.date >= from && r.date <= to &&
+    (!state.channel || r.channel === state.channel || (r.channel === "" && channelOfCampaign(r.campaign) === state.channel)) &&
+    (ignoreCampaign || !state.campaign || r.campaign === state.campaign));
+}
+let campChannel = {};
+function channelOfCampaign(c) { return campChannel[c]; }
+function indexCampaignChannels() {
+  const cnt = {};
+  for (const r of ROWS) if (r.channel) { cnt[r.campaign] ??= {}; cnt[r.campaign][r.channel] = (cnt[r.campaign][r.channel] || 0) + r.sessions; }
+  campChannel = {};
+  for (const [c, m] of Object.entries(cnt)) campChannel[c] = Object.entries(m).sort((a, b) => b[1] - a[1])[0][0];
+}
+function manualKey(c) { return `${state.from}|${state.to}|${c}`; }
+function manualFor(campaigns) { return campaigns.reduce((s, c) => s + (+manualCosts[manualKey(c)] || 0), 0); }
+
+/* ===================================================================
+   RISANJE
+   =================================================================== */
+const charts = {};
+function chartDefaults() {
+  Chart.defaults.color = cssVar("--ink-2");
+  Chart.defaults.borderColor = cssVar("--grid");
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+}
+
+function setStatus(t) { $("#status").textContent = t || ""; }
+
+function renderAll() {
+  renderKpis();
+  renderTrend();
+  renderChannels();
+  renderCampaigns();
+  if (!$("#tab-research").classList.contains("hidden")) renderResearch();
+}
+
+function totalsFor(from, to) {
+  const rows = filtered(from, to);
+  const t = sum(rows);
+  const camps = state.campaign ? [state.campaign] : [...new Set(rows.map((r) => r.campaign))];
+  if (from === state.from && to === state.to) t.cost += manualFor(camps);
+  return derive(t);
+}
+
+function renderKpis() {
+  const len = daysBetween(state.from, state.to) + 1;
+  const pFrom = addDays(state.from, -len), pTo = addDays(state.from, -1);
+  const cur = totalsFor(state.from, state.to), prev = totalsFor(pFrom, pTo);
+  const keys = ["impressions", "clicks", "ctr", "cost", "sessions", "engRate", "conv", "convRate", "cpa", "roas"];
+  $("#kpis").innerHTML = keys.map((k) => {
+    const m = METRICS[k], v = cur[k], p = prev[k];
+    let delta = "brez primerjave";
+    if (v != null && p) {
+      const ch = (v - p) / Math.abs(p);
+      const good = m.lowerBetter ? ch < 0 : ch > 0;
+      delta = `<span class="${Math.abs(ch) < 0.005 || m.neutral ? "" : good ? "up" : "down"}">${ch > 0 ? "▲" : ch < 0 ? "▼" : "■"} ${nf2.format(Math.abs(ch) * 100)} %</span> vs. predhodno obdobje`;
+    }
+    return `<div class="kpi"><div class="l">${m.label}</div><div class="v">${m.fmt(v)}</div><div class="d">${delta}</div></div>`;
+  }).join("");
+}
+
+function dailySeries(from, to, metric) {
+  const byDay = {};
+  for (const r of filtered(from, to)) (byDay[r.date] ??= []).push(r);
+  const out = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(derive(sum(byDay[d] || []))[metric]);
+  return out;
+}
+
+function renderTrend() {
+  const m = state.trendMetric, len = daysBetween(state.from, state.to) + 1;
+  const labels = []; for (let d = state.from; d <= state.to; d = addDays(d, 1)) labels.push(d);
+  const cur = dailySeries(state.from, state.to, m);
+  const prev = dailySeries(addDays(state.from, -len), addDays(state.from, -1), m);
+  $("#trendTitle").textContent = `${METRICS[m].label} – ${state.campaign || "vse kampanje"}`;
+  charts.trend?.destroy();
+  charts.trend = new Chart($("#trendChart"), {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "Izbrano obdobje", data: cur, borderColor: cssVar("--series-1"), backgroundColor: cssVar("--series-1"), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.25 },
+      { label: "Predhodno obdobje", data: prev, borderColor: cssVar("--series-2"), backgroundColor: cssVar("--series-2"), borderWidth: 2, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 4, tension: 0.25 }
+    ]},
+    options: {
+      maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, boxHeight: 2 } },
+        tooltip: { callbacks: {
+          title: (it) => new Date(it[0].label).toLocaleDateString("sl-SI", { weekday: "short", day: "numeric", month: "short", year: "numeric" }),
+          label: (c) => ` ${c.dataset.label}: ${METRICS[m].fmt(c.raw)}`
+        } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 8, callback(v) { return new Date(this.getLabelForValue(v)).toLocaleDateString("sl-SI", { day: "numeric", month: "short" }); } } },
+        y: { beginAtZero: true, ticks: { callback: (v) => METRICS[m].fmt(v) } }
+      }
+    }
+  });
+}
+
+function renderChannels() {
+  const m = ["impressions", "clicks", "cost", "cpc", "ctr"].includes(state.trendMetric) ? "sessions" : state.trendMetric;
+  const byCh = {};
+  for (const r of filtered(state.from, state.to)) if (r.channel) (byCh[r.channel] ??= []).push(r);
+  const data = Object.entries(byCh).map(([ch, rs]) => [ch, derive(sum(rs))[m]]).filter((x) => x[1] != null).sort((a, b) => b[1] - a[1]);
+  $("#channelHint").textContent = `${METRICS[m].label} po privzetih skupinah kanalov (GA4).`;
+  charts.ch?.destroy();
+  charts.ch = new Chart($("#channelChart"), {
+    type: "bar",
+    data: { labels: data.map((d) => d[0]), datasets: [{ label: METRICS[m].label, data: data.map((d) => d[1]), backgroundColor: cssVar("--series-1"), borderRadius: 4, borderSkipped: "start", barThickness: 14 }] },
+    options: {
+      indexAxis: "y", maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${METRICS[m].fmt(c.raw)}` } } },
+      scales: { x: { beginAtZero: true, ticks: { maxTicksLimit: 5, callback: (v) => METRICS[m].fmt(v) } }, y: { grid: { display: false } } }
+    }
+  });
+}
+
+function campaignTotals() {
+  const rows = filtered(state.from, state.to, { ignoreCampaign: true });
+  const by = {};
+  for (const r of rows) (by[r.campaign] ??= []).push(r);
+  return Object.entries(by).map(([c, rs]) => {
+    const t = sum(rs);
+    t.manual = +manualCosts[manualKey(c)] || 0;
+    t.cost += t.manual;
+    t.campaign = c;
+    return derive(t);
+  });
+}
+
+function renderCampaigns() {
+  const list = campaignTotals();
+  const m = state.campMetric;
+  const forChart = list.filter((c) => c[m] != null && !isNonCampaign(c.campaign))
+    .sort((a, b) => (METRICS[m].lowerBetter ? a[m] - b[m] : b[m] - a[m])).slice(0, 15);
+  $("#campChartWrap").style.height = Math.max(160, forChart.length * 30 + 50) + "px";
+  charts.camp?.destroy();
+  charts.camp = new Chart($("#campChart"), {
+    type: "bar",
+    data: { labels: forChart.map((c) => c.campaign), datasets: [{ label: METRICS[m].label, data: forChart.map((c) => c[m]),
+      backgroundColor: forChart.map((c) => !state.campaign || c.campaign === state.campaign ? cssVar("--series-1") : cssVar("--grid")),
+      borderRadius: 4, borderSkipped: "start", barThickness: 16 }] },
+    options: {
+      indexAxis: "y", maintainAspectRatio: false,
+      onClick: (e, els) => { if (els.length) selectCampaign(forChart[els[0].index].campaign); },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${METRICS[m].label}: ${METRICS[m].fmt(c.raw)}` } } },
+      scales: { x: { beginAtZero: true, ticks: { callback: (v) => METRICS[m].fmt(v) } }, y: { grid: { display: false } } }
+    }
+  });
+
+  // tabela
+  const cols = [["campaign", "Kampanja"], ["impressions"], ["clicks"], ["ctr"], ["cost"], ["manual", "Dodatni stroški"], ["cpc"], ["sessions"], ["users"], ["engRate", "Angažiranost"], ["conv"], ["convRate", "Stopnja konv."], ["cpa", "CPA"], ["revenue"], ["roas"]];
+  const lbl = (c) => c[1] || METRICS[c[0]].label;
+  const { sortKey: sk, sortDir: sd } = state;
+  list.sort((a, b) => sk === "campaign" ? sd * a.campaign.localeCompare(b.campaign, "sl") : sd * ((a[sk] ?? -Infinity) - (b[sk] ?? -Infinity)));
+  $("#campTable thead").innerHTML = "<tr>" + cols.map((c) => `<th data-k="${c[0]}">${lbl(c)}${sk === c[0] ? (sd > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
+  const cell = (r, k) => k === "campaign" ? esc(r.campaign)
+    : k === "manual" ? `<input class="cost" type="number" min="0" step="1" data-c="${esc(r.campaign)}" value="${r.manual || ""}" placeholder="0">`
+    : METRICS[k].fmt(r[k]);
+  $("#campTable tbody").innerHTML = list.map((r) => `<tr data-c="${esc(r.campaign)}" class="${r.campaign === state.campaign ? "sel" : ""}">${cols.map((c) => `<td>${cell(r, c[0])}</td>`).join("")}</tr>`).join("");
+  const tot = derive(list.reduce((t, r) => { NUM_FIELDS.forEach((f) => (t[f] += r[f])); t.manual += r.manual; return t; }, { ...empty(), manual: 0 }));
+  $("#campTable tfoot").innerHTML = "<tr>" + cols.map((c) => `<td>${c[0] === "campaign" ? "Skupaj" : c[0] === "manual" ? eur.format(tot.manual) : METRICS[c[0]].fmt(tot[c[0]])}</td>`).join("") + "</tr>";
+}
+
+function selectCampaign(c) {
+  state.campaign = state.campaign === c ? "" : c;
+  $("#fCampaign").value = state.campaign;
+  renderAll();
+}
+
+/* ===================================================================
+   RAZISKAVE (letne ugotovitve)
+   =================================================================== */
+const EXAMPLE_FINDINGS = [
+  { year: 2025, cat: "Prepoznavnost blagovne znamke", title: "Spontana prepoznavnost blagovne znamke", value: 30, unit: "%", text: "Primer zapisa – nadomestite z dejansko ugotovitvijo iz raziskave.", src: "Primer: letna raziskava imidža, n=1.000", example: true },
+  { year: 2026, cat: "Prepoznavnost blagovne znamke", title: "Spontana prepoznavnost blagovne znamke", value: 33, unit: "%", text: "Primer zapisa – nadomestite z dejansko ugotovitvijo iz raziskave.", src: "Primer: letna raziskava imidža, n=1.000", example: true },
+  { year: 2025, cat: "NPS", title: "Net Promoter Score", value: 20, unit: "točk", text: "Primer zapisa.", src: "Primer: raziskava zadovoljstva strank", example: true },
+  { year: 2026, cat: "NPS", title: "Net Promoter Score", value: 24, unit: "točk", text: "Primer zapisa.", src: "Primer: raziskava zadovoljstva strank", example: true },
+  { year: 2026, cat: "Priklic oglaševanja", title: "Podprt priklic oglaševalske kampanje", value: 41, unit: "%", text: "Primer: kateri kreativni elementi so si jih anketiranci najbolj zapomnili.", src: "Primer: post-test kampanje", example: true },
+  { year: 2026, cat: "Digitalne navade", title: "Delež strank, ki uporabljajo mobilno banko", value: 62, unit: "%", text: "Primer zapisa.", src: "Primer: raziskava digitalnih navad", example: true }
+];
+let findings = LS.get("findings", null) ?? EXAMPLE_FINDINGS.map((f, i) => ({ ...f, id: "ex" + i }));
+const saveFindings = () => LS.set("findings", findings);
+let editingId = null;
+
+function years() {
+  const ys = new Set(findings.map((f) => +f.year));
+  ys.add(new Date().getFullYear());
+  for (const y of LS.get("extraYears", [])) ys.add(+y);
+  return [...ys].sort((a, b) => b - a);
+}
+
+function renderResearch() {
+  const sel = $("#rYear"), cur = +sel.value || new Date().getFullYear();
+  sel.innerHTML = years().map((y) => `<option ${y === cur ? "selected" : ""}>${y}</option>`).join("");
+  const y = +sel.value;
+
+  // letni seštevek oglaševanja
+  $("#yearSummaryTitle").textContent = `Oglaševanje v letu ${y}`;
+  const rows = ROWS.filter((r) => r.date.startsWith(String(y)) && !isNonCampaign(r.campaign));
+  const t = sum(rows); const camps = new Set(rows.map((r) => r.campaign));
+  const tp = derive(sum(ROWS.filter((r) => r.date.startsWith(String(y - 1)) && !isNonCampaign(r.campaign))));
+  derive(t);
+  const yk = [["Kampanje", camps.size, nf0.format], ["Prikazi", t.impressions, nf0.format], ["Kliki", t.clicks, nf0.format], ["Stroški (GA)", t.cost, eur.format],
+    ["Seje iz kampanj", t.sessions, nf0.format], ["Konverzije", t.conv, nf0.format], ["CPA", t.cpa, eur2.format], ["ROAS", t.roas, METRICS.roas.fmt]];
+  const prevMap = { Prikazi: tp.impressions, Kliki: tp.clicks, "Stroški (GA)": tp.cost, "Seje iz kampanj": tp.sessions, Konverzije: tp.conv, CPA: tp.cpa, ROAS: tp.roas };
+  $("#yearKpis").innerHTML = yk.map(([l, v, f]) => {
+    const p = prevMap[l];
+    const d = p && v != null ? `${v >= p ? "▲" : "▼"} ${nf2.format(Math.abs((v - p) / p) * 100)} % vs. ${y - 1}` : rows.length ? "" : "ni podatkov za to leto";
+    return `<div class="kpi"><div class="l">${l}</div><div class="v">${f(v)}</div><div class="d">${d}</div></div>`;
+  }).join("");
+
+  // kartice ugotovitev
+  const list = findings.filter((f) => +f.year === y);
+  $("#findings").innerHTML = list.length ? list.map((f) => {
+    const prev = findings.find((g) => g.title === f.title && +g.year === y - 1 && g.value != null && g.value !== "");
+    const delta = prev && f.value != null && f.value !== "" ? (f.value - prev.value) : null;
+    return `<div class="finding">
+      <div class="acts"><button data-edit="${f.id}" title="Uredi">✎</button><button data-del="${f.id}" title="Izbriši">✕</button></div>
+      <div class="cat">${esc(f.cat)} ${f.example ? '<span class="tag">PRIMER</span>' : ""}</div>
+      <h3>${esc(f.title)}</h3>
+      ${f.value !== "" && f.value != null ? `<div class="val">${nf2.format(f.value)} ${esc(f.unit)}</div>` : ""}
+      ${delta != null ? `<div class="d ${delta >= 0 ? "up" : "down"}" style="font-size:12px">${delta >= 0 ? "▲ +" : "▼ "}${nf2.format(delta)} ${esc(f.unit)} vs. ${y - 1}</div>` : ""}
+      <div style="margin-top:6px">${esc(f.text)}</div>
+      ${f.src ? `<div class="src">Vir: ${esc(f.src)}</div>` : ""}
+    </div>`;
+  }).join("") : `<p class="hint">Za leto ${y} še ni vnesenih ugotovitev. Kliknite <b>+ Dodaj ugotovitev</b>.</p>`;
+
+  // časovna vrsta kazalnika
+  const titles = [...new Set(findings.filter((f) => f.value !== "" && f.value != null).map((f) => f.title))];
+  const ms = $("#rMetric"), prevSel = ms.value;
+  ms.innerHTML = titles.map((t) => `<option ${t === prevSel ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const tt = ms.value;
+  const pts = findings.filter((f) => f.title === tt && f.value !== "" && f.value != null).sort((a, b) => a.year - b.year);
+  charts.res?.destroy();
+  charts.res = new Chart($("#researchChart"), {
+    type: "line",
+    data: { labels: pts.map((p) => p.year), datasets: [{ label: tt, data: pts.map((p) => +p.value), borderColor: cssVar("--series-1"), backgroundColor: cssVar("--series-1"), borderWidth: 2, pointRadius: 5, pointHoverRadius: 7 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false },
+      tooltip: { callbacks: { label: (c) => ` ${nf2.format(c.raw)} ${pts[c.dataIndex].unit || ""}${pts[c.dataIndex].example ? " (primer)" : ""}` } } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }
+  });
+}
+
+function openFinding(f) {
+  editingId = f?.id || null;
+  const y = +$("#rYear").value || new Date().getFullYear();
+  $("#ffYear").value = f?.year ?? y; $("#ffCat").value = f?.cat ?? ""; $("#ffTitle").value = f?.title ?? "";
+  $("#ffVal").value = f?.value ?? ""; $("#ffUnit").value = f?.unit ?? ""; $("#ffText").value = f?.text ?? "";
+  $("#ffSrc").value = f?.src ?? ""; $("#ffExample").checked = !!f?.example;
+  $("#dlgFinding").showModal();
+}
+
+/* ===================================================================
+   CSV
+   =================================================================== */
+const CSV_COLS = ["date", "campaign", "channel", "sessions", "users", "engaged", "conv", "revenue", "impressions", "clicks", "cost"];
+function parseCSV(text) {
+  const sep = text.split("\n")[0].includes(";") ? ";" : ",";
+  const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
+  const split = (l) => { const out = []; let cur = "", q = false;
+    for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ""; } else cur += ch; }
+    out.push(cur); return out.map((s) => s.trim()); };
+  const head = split(lines[0]).map((h) => h.toLowerCase());
+  const missing = ["date", "campaign"].filter((c) => !head.includes(c));
+  if (missing.length) throw new Error("Manjkajo stolpci: " + missing.join(", "));
+  return lines.slice(1).map((l) => {
+    const v = split(l), o = {};
+    head.forEach((h, i) => (o[h] = v[i]));
+    const r = { date: o.date.length === 8 ? `${o.date.slice(0, 4)}-${o.date.slice(4, 6)}-${o.date.slice(6)}` : o.date, campaign: o.campaign || "(not set)", channel: o.channel || "" };
+    for (const f of NUM_FIELDS) r[f] = +String(o[f] ?? "0").replace(/\s/g, "").replace(",", ".") || 0;
+    return r;
+  });
+}
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+/* ===================================================================
+   INICIALIZACIJA IN DOGODKI
+   =================================================================== */
+function fillSelects() {
+  const chs = [...new Set(ROWS.map((r) => r.channel).filter(Boolean))].sort();
+  $("#fChannel").innerHTML = `<option value="">Vsi kanali</option>` + chs.map((c) => `<option ${c === state.channel ? "selected" : ""}>${esc(c)}</option>`).join("");
+  const cs = [...new Set(ROWS.map((r) => r.campaign))].sort((a, b) => a.localeCompare(b, "sl"));
+  $("#fCampaign").innerHTML = `<option value="">Vse kampanje (skupaj)</option>` + cs.map((c) => `<option value="${esc(c)}" ${c === state.campaign ? "selected" : ""}>${esc(c)}</option>`).join("");
+  const opt = (sel, keys) => (sel.innerHTML = keys.map((k) => `<option value="${k}">${METRICS[k].label}</option>`).join(""));
+  opt($("#trendMetric"), ["sessions", "users", "conv", "convRate", "engRate", "impressions", "clicks", "ctr", "cost", "cpa", "revenue"]);
+  opt($("#campMetric"), ["conv", "cost", "cpa", "roas", "convRate", "sessions", "clicks", "ctr", "impressions", "revenue"]);
+  $("#trendMetric").value = state.trendMetric; $("#campMetric").value = state.campMetric;
+}
+
+function setData(rows, source, note = "") {
+  ROWS = rows; SOURCE = source;
+  indexCampaignChannels();
+  $("#demoBanner").classList.toggle("hidden", source !== "demo");
+  $("#btnReload").classList.toggle("hidden", source !== "ga");
+  $("#srcLabel").textContent = source === "ga" ? `Vir: Google Analytics 4 (lastnost ${settings.property})` : source === "csv" ? "Vir: uvožen CSV" : "Vir: demo podatki";
+  if (!ROWS.some((r) => r.campaign === state.campaign)) state.campaign = "";
+  fillSelects(); renderAll();
+  setStatus(note);
+}
+
+function applyRange() {
+  const p = $("#fPreset").value;
+  if (p !== "custom") [state.from, state.to] = presetRange(p);
+  else { state.from = $("#fFrom").value || state.from; state.to = $("#fTo").value || state.to; }
+  if (state.from > state.to) [state.from, state.to] = [state.to, state.from];
+  $("#fFrom").value = state.from; $("#fTo").value = state.to;
+}
+
+async function reloadGA() {
+  // naložimo dvakratno obdobje (za primerjavo s predhodnim) in celotni prejšnji dve leti za letni pregled
+  const len = daysBetween(state.from, state.to) + 1;
+  const y = new Date().getFullYear();
+  const from = [addDays(state.from, -len), `${y - 1}-01-01`].sort()[0];
+  try {
+    const { rows, adsNote } = await loadGA(from, iso(new Date()));
+    setData(rows, "ga", `Naloženo ${nf0.format(rows.length)} vrstic.${adsNote}`);
+  } catch (e) {
+    setStatus("Napaka: " + e.message);
+    alert("Povezava z GA4 ni uspela:\n" + e.message);
+  }
+}
+
+function init() {
+  chartDefaults();
+  $("#fPreset").value = "90"; applyRange();
+
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+    $("#tab-perf").classList.toggle("hidden", b.dataset.tab !== "perf");
+    $("#tab-research").classList.toggle("hidden", b.dataset.tab !== "research");
+    if (b.dataset.tab === "research") renderResearch();
+  }));
+
+  $("#fPreset").addEventListener("change", () => { applyRange(); renderAll(); if (SOURCE === "ga" && ROWS.every((r) => r.date > state.from)) reloadGA(); });
+  for (const id of ["#fFrom", "#fTo"]) $(id).addEventListener("change", () => { $("#fPreset").value = "custom"; applyRange(); renderAll(); });
+  $("#fChannel").addEventListener("change", (e) => { state.channel = e.target.value; renderAll(); });
+  $("#fCampaign").addEventListener("change", (e) => { state.campaign = e.target.value; renderAll(); });
+  $("#trendMetric").addEventListener("change", (e) => { state.trendMetric = e.target.value; renderTrend(); renderChannels(); });
+  $("#campMetric").addEventListener("change", (e) => { state.campMetric = e.target.value; renderCampaigns(); });
+  $("#btnReload").addEventListener("click", reloadGA);
+
+  $("#campTable thead").addEventListener("click", (e) => {
+    const k = e.target.closest("th")?.dataset.k; if (!k) return;
+    state.sortDir = state.sortKey === k ? -state.sortDir : -1; state.sortKey = k; renderCampaigns();
+  });
+  $("#campTable tbody").addEventListener("click", (e) => {
+    if (e.target.matches("input")) return;
+    const tr = e.target.closest("tr"); if (tr) selectCampaign(tr.dataset.c);
+  });
+  $("#campTable tbody").addEventListener("change", (e) => {
+    if (!e.target.matches("input.cost")) return;
+    const v = +e.target.value;
+    if (v > 0) manualCosts[manualKey(e.target.dataset.c)] = v; else delete manualCosts[manualKey(e.target.dataset.c)];
+    LS.set("manualCosts", manualCosts); renderAll();
+  });
+
+  // CSV
+  $("#btnCsvIn").addEventListener("click", () => $("#csvFile").click());
+  $("#csvFile").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const rows = parseCSV(await f.text()); setData(rows, "csv", `Uvoženo ${nf0.format(rows.length)} vrstic iz ${f.name}.`); }
+    catch (err) { alert("Uvoz CSV ni uspel: " + err.message); }
+    e.target.value = "";
+  });
+  $("#btnCsvOut").addEventListener("click", () => {
+    const list = campaignTotals();
+    const cols = ["campaign", "impressions", "clicks", "ctr", "cost", "cpc", "sessions", "users", "engRate", "conv", "convRate", "cpa", "revenue", "roas"];
+    const csv = [cols.join(";"), ...list.map((r) => cols.map((c) => c === "campaign" ? `"${r.campaign.replace(/"/g, '""')}"` : r[c] == null ? "" : String(+r[c].toFixed(4)).replace(".", ",")).join(";"))].join("\n");
+    download(`kampanje_${state.from}_${state.to}.csv`, "﻿" + csv, "text/csv");
+  });
+
+  // Nastavitve GA
+  $("#btnSettings").addEventListener("click", () => {
+    $("#sClient").value = settings.client; $("#sProperty").value = settings.property;
+    $("#sCampDim").value = settings.campDim; $("#sEvent").value = settings.event; $("#sAds").checked = settings.ads;
+    $("#dlgSettings").showModal();
+  });
+  $("#btnDemo").addEventListener("click", () => { $("#dlgSettings").close(); setData(makeDemo(), "demo"); });
+  $("#dlgSettings").addEventListener("close", () => {
+    if ($("#dlgSettings").returnValue !== "ok") return;
+    Object.assign(settings, { client: $("#sClient").value.trim(), property: $("#sProperty").value.trim(), campDim: $("#sCampDim").value, event: $("#sEvent").value.trim(), ads: $("#sAds").checked });
+    LS.set("ga", settings); accessToken = null;
+    if (location.protocol === "file:") { alert("Prijava Google deluje samo, če je stran odprta prek http(s) (npr. http://localhost:8080). Glejte README.md."); return; }
+    reloadGA();
+  });
+
+  // Raziskave
+  $("#rYear").addEventListener("change", renderResearch);
+  $("#rMetric").addEventListener("change", renderResearch);
+  $("#btnAddFinding").addEventListener("click", () => openFinding(null));
+  $("#btnAddYear").addEventListener("click", () => {
+    const y = prompt("Vnesite leto:", new Date().getFullYear() + 1);
+    if (!/^\d{4}$/.test(y || "")) return;
+    LS.set("extraYears", [...new Set([...LS.get("extraYears", []), +y])]);
+    renderResearch(); $("#rYear").value = y; renderResearch();
+  });
+  $("#findings").addEventListener("click", (e) => {
+    const ed = e.target.dataset.edit, del = e.target.dataset.del;
+    if (ed) openFinding(findings.find((f) => f.id === ed));
+    if (del && confirm("Izbrišem to ugotovitev?")) { findings = findings.filter((f) => f.id !== del); saveFindings(); renderResearch(); }
+  });
+  $("#dlgFinding").addEventListener("close", () => {
+    if ($("#dlgFinding").returnValue !== "ok") return;
+    const f = { id: editingId || "f" + Date.now(), year: +$("#ffYear").value, cat: $("#ffCat").value.trim(), title: $("#ffTitle").value.trim(),
+      value: $("#ffVal").value === "" ? "" : +$("#ffVal").value, unit: $("#ffUnit").value.trim(), text: $("#ffText").value.trim(),
+      src: $("#ffSrc").value.trim(), example: $("#ffExample").checked };
+    findings = editingId ? findings.map((x) => (x.id === editingId ? f : x)) : [...findings, f];
+    saveFindings(); $("#rYear").value = f.year; renderResearch();
+  });
+  $("#btnResOut").addEventListener("click", () => download("ugotovitve_raziskav.json", JSON.stringify(findings, null, 2), "application/json"));
+  $("#btnResIn").addEventListener("click", () => $("#resFile").click());
+  $("#resFile").addEventListener("change", async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data)) throw new Error("pričakovan je seznam ugotovitev");
+      const replace = confirm("V redu = zamenjaj obstoječe ugotovitve\nPrekliči = dodaj k obstoječim");
+      const norm = data.map((f, i) => ({ id: f.id || "imp" + Date.now() + i, year: +f.year, cat: f.cat || "", title: f.title || "", value: f.value ?? "", unit: f.unit || "", text: f.text || "", src: f.src || "", example: !!f.example }));
+      findings = replace ? norm : [...findings, ...norm];
+      saveFindings(); renderResearch();
+    } catch (err) { alert("Uvoz ni uspel: " + err.message); }
+    e.target.value = "";
+  });
+
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { chartDefaults(); renderAll(); });
+
+  setData(makeDemo(), "demo");
+}
+init();
+</script>
+</body>
+</html>
