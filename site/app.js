@@ -322,7 +322,7 @@
         rows.sort(function (a, b) {
           return (b.a.setups.length - a.a.setups.length) || (b.a.setups[0].rr - a.a.setups[0].rr);
         });
-        return { rows: rows, scanned: list.filter(function (c) { return c.a; }).length, failed: failed };
+        return { rows: rows, analyzed: list.filter(function (c) { return c.a; }), scanned: list.filter(function (c) { return c.a; }).length, failed: failed };
       });
     });
   }
@@ -380,6 +380,97 @@
     if (!b) return;
     swingState.filter = b.getAttribute("data-f");
     renderSwing();
+  });
+
+  // ------------------------------------------------------------------ zavihki po platformah
+  var platState = { holdings: null, prices: null, list: [], total: 0, fomo: [], tab: "Skupaj" };
+  try { platState.tab = localStorage.getItem("plat-tab") || "Skupaj"; } catch (e) { /* ignoriraj */ }
+
+  function platSignals() {
+    var sig = {};
+    var d = swingState.data;
+    if (d && d.analyzed) d.analyzed.forEach(function (c) {
+      sig[c.base] = { setups: c.a.setups, rsiD: c.a.rsiD };
+    });
+    (platState.fomo || []).forEach(function (f) {
+      sig[f.symbol] = sig[f.symbol] || {};
+      sig[f.symbol].fomo = { h24: f.h24 };
+    });
+    return sig;
+  }
+
+  var KIND = { sell: ["Prodaja / zascita", "sell"], buy: ["Nakup", "buy"], warn: ["Opozorilo", "warn"], info: ["Info", "info"] };
+
+  function renderPlatforms() {
+    if (!platState.holdings || !platState.prices || !platState.list.length) return;
+    var tabs = ["Skupaj"].concat(platState.list);
+    if (tabs.indexOf(platState.tab) < 0) platState.tab = "Skupaj";
+    var values = {};
+    platState.list.forEach(function (pl) {
+      values[pl] = Platforms.summarize(Platforms.platformRows(platState.holdings, platState.prices, pl)).value;
+    });
+    $("plat-tabs").innerHTML = tabs.map(function (t) {
+      var v = t === "Skupaj" ? platState.total : values[t];
+      return "<button type='button' role='tab' class='ptab" + (t === platState.tab ? " on" : "") + "' data-tab='" + esc(t) + "' aria-selected='" + (t === platState.tab) + "'>" +
+        esc(t) + "<small>" + fmtBig(v || 0).replace(".00", "") + "</small></button>";
+    }).join("");
+
+    var all = platState.tab === "Skupaj";
+    $("port-card").hidden = !all;
+    $("plat-panel").hidden = all;
+    if (all) return;
+
+    var pl = platState.tab, info = Platforms.INFO[pl] || {};
+    var rows = Platforms.platformRows(platState.holdings, platState.prices, pl);
+    var s = Platforms.summarize(rows);
+    var ops = Platforms.opportunities(pl, rows, { total: platState.total, signals: platSignals() });
+
+    var head = "<div class='plat-head'><div><div class='kpi-label'>" + esc(pl) + " &middot; " + esc(info.kind || "") + "</div>" +
+      "<div class='kpi'>" + fmtMoney(s.value) + "</div>" +
+      "<div class='kpi-sub'>" + (platState.total ? Math.round(s.value / platState.total * 100) + " % portfelja" : "") +
+      (s.pl !== null ? " &middot; <span class='" + pctCls(s.pl) + "'>" + fmtPct(s.pl) + "</span> glede na nakupne cene" : "") + "</div></div></div>";
+
+    var table = "<div class='table-wrap'><table class='tbl'><thead><tr><th class='l'>Coin</th><th>Kolicina</th><th>Cena</th><th>24h</th><th>Vrednost</th><th>Nakupna cena</th><th>Dobicek / izguba</th></tr></thead><tbody>" +
+      rows.map(function (r) {
+        var nm = r.name && r.name.toUpperCase() !== r.symbol ? " <span class='coin-name'>" + esc(r.name) + "</span>" : "";
+        return "<tr><td class='l sym'>" + esc(r.symbol) + nm + "</td><td>" + fmtAmount(r.amount) + "</td><td>" + fmtMoney(r.price) + "</td>" +
+          "<td class='" + pctCls(r.h24) + "'>" + fmtPct(r.h24) + "</td><td><b>" + fmtMoney(r.value) + "</b></td><td>" + fmtMoney(r.avg) + "</td>" +
+          "<td class='" + pctCls(r.pl) + "'>" + fmtPct(r.pl) + (r.plUsd !== null ? "<div class='small'>" + (r.plUsd < 0 ? "-" : "+") + fmtMoney(Math.abs(r.plUsd)) + "</div>" : "") + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+
+    var opsHtml = ops.length ? "<ul class='ops'>" + ops.map(function (o) {
+      var k = KIND[o.kind];
+      return "<li class='op op-" + k[1] + "'><span class='op-tag'>" + k[0] + "</span>" + (o.sym ? "<b>" + esc(o.sym) + "</b> " : "") + esc(o.text) + "</li>";
+    }).join("") + "</ul>" : "<div class='empty'>Trenutno ni posebnih priloznosti ali opozoril za to platformo.</div>";
+
+    var fees;
+    if (info.fees) {
+      fees = "<table class='fees'><tbody>" + info.fees.map(function (f) {
+        return "<tr><th>" + esc(f[0]) + "</th><td>" + esc(f[1]) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    } else {
+      fees = "<p class='muted small'>Uradnega cenika ni bilo mogoce samodejno preveriti (stran blokira avtomatsko branje), zato tu ni stevilk, ki jih ne bi mogel potrditi.</p>";
+    }
+    if (info.earn) {
+      fees += "<p class='small'><b>" + esc(info.earn.note) + "</b> " + Object.keys(info.earn.rates).map(function (k) {
+        return esc(k) + " " + info.earn.rates[k] + " %";
+      }).join(", ") + ". " + esc(info.earn.extra || "") + " <a href='" + esc(info.earn.url) + "' target='_blank' rel='noopener'>Vir</a></p>";
+    }
+    fees += "<p class='muted small'>Uradni cenik: <a href='" + esc(info.feesUrl) + "' target='_blank' rel='noopener'>" + esc(info.feesUrl.replace(/^https?:\/\//, "")) + "</a>" +
+      (info.fees ? " &middot; preverjeno " + Platforms.CHECKED : "") + "</p>";
+
+    $("plat-panel").innerHTML = head + table +
+      "<h3>Priloznosti in opozorila</h3>" + opsHtml +
+      "<h3>Provizije in donosi</h3>" + fees +
+      "<p class='muted small'>Novice in nove kotacije po platformah: v pripravi.</p>";
+  }
+
+  $("plat-tabs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-tab]");
+    if (!b) return;
+    platState.tab = b.getAttribute("data-tab");
+    try { localStorage.setItem("plat-tab", platState.tab); } catch (err) { /* ignoriraj */ }
+    renderPlatforms();
   });
 
   function renderSentiment(res) {
@@ -589,6 +680,8 @@
     $("radar-table").tBodies[0].innerHTML = rad.map(function (r) { return fomoRowHtml(r, ownSymbols); }).join("");
     document.title = (f.length ? "(" + f.length + ") " : "") + "Pregled";
 
+    platState.fomo = result.fomo;
+    renderPlatforms();
     shownRows = {};
     f.concat(rad).forEach(function (r) { shownRows[rowKey(r)] = r; });
     loadCharts(f.concat(rad));
@@ -880,12 +973,20 @@
       var holdings = (cfg.holdings || []).map(function (h) {
         return {
           symbol: String(h.symbol).toUpperCase(), amount: Number(h.amount), id: h.id,
-          target_price: h.target_price, avg_buy_price: h.avg_buy_price,
+          target_price: h.target_price, avg_buy_price: h.avg_buy_price, platforms: h.platforms || null, note: h.note,
         };
       });
+      platState.holdings = holdings;
+      platState.list = cfg.platforms || [];
       return fetchHoldingsMarkets(holdings.map(function (h) { return h.id; }).filter(Boolean), vs)
         .then(function (mmap) {
+          platState.prices = {};
+          Object.keys(mmap).forEach(function (id) {
+            var m = mmap[id];
+            platState.prices[id] = { price: m.current_price, name: m.name, h24: Fomo.num(m.price_change_percentage_24h_in_currency) };
+          });
           var p = computePortfolio(holdings, mmap);
+          platState.total = p.total;
           p.alertThreshold = cfg.target_alert_threshold_pct === undefined ? 5 : cfg.target_alert_threshold_pct;
           return p;
         })
@@ -902,7 +1003,7 @@
       var own = new Set(((cfg && cfg.holdings) || []).map(function (h) { return String(h.symbol).toUpperCase(); }));
       swingState.own = own;
       return fetchSwing(own);
-    }).then(function (d) { swingState.data = d; renderSwing(); })
+    }).then(function (d) { swingState.data = d; renderSwing(); renderPlatforms(); })
       .catch(soft("Swing setupi"));
 
     var huntP = Promise.all([binP, globP]).then(function (res) {
@@ -943,6 +1044,7 @@
 
       return ownFill.then(function () {
         if (p) renderPortfolio(p, glob, fng, th);
+        renderPlatforms();
         renderErrors(errs);
       });
     }).catch(function (e) {

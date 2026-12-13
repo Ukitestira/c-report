@@ -155,6 +155,19 @@ Lovi kovance, ki **hkrati** izpolnjujejo vse tri pogoje rasti:
 
 Vse teče v brskalniku, zato so podatki vedno sveži – strežnik ni potreben.
 
+### Zavihki po platformah
+Nad tabelo portfelja so zavihki **Skupaj** in po en zavihek za vsako platformo iz `config.json`
+(`platforms`). Vsak kovanec v `holdings` ima polje `platforms` s količino in povprečno nakupno ceno
+na posamezni platformi. Skupna količina in skupna nakupna cena (`amount`, `avg_buy_price`) sta vsota
+oziroma tehtano povprečje – po njiju se ravna tudi jutranji email.
+
+Na zavihku platforme so: vrednost in delež v portfelju, kovanci z dobičkom/izgubo glede na nakupno
+ceno na tej platformi, **priložnosti in opozorila** (nakupni swing setupi, FOMO rast, prekupljenost po
+RSI, dosežena ciljna cena, nedonosni stabilni kovanci, staking, koncentracija tveganja, pravila
+posamezne platforme – npr. Nexo obresti šele nad $5.000) ter **provizije in donosi**. Provizije so
+vpisane samo tam, kjer so bile preverjene na uradni strani (`site/platforms.js`, datum `CHECKED`);
+drugje je povezava na uradni cenik.
+
 ### Swing trade priložnosti (long)
 Razdelek med FOMO indikatorjem in sentimentom pregleda top kovance po volumnu na **Binance** (50) in
 **Bybit** (40) ter vse tvoje kovance, ki so tam v paru z USDT. Na dnevnem in 4-urnem grafu išče:
@@ -221,5 +234,5 @@ Pragovi so v `site/sentiment.js`. Ocena je informativna in ni napoved.
 ```bash
 python3 -m http.server 8000     # v korenu repozitorija
 # odpri http://localhost:8000/site/  (lokalno brez prijave – bere navaden config.json)
-node --test site/fomo.test.js site/sentiment.test.js site/vault.test.js site/swing.test.js  # testi
+node --test site/fomo.test.js site/sentiment.test.js site/vault.test.js site/swing.test.js site/platforms.test.js  # testi
 ```
