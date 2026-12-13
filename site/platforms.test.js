@@ -48,6 +48,13 @@ test("Phantom: staking SOL, prosti stabilni, koncentracija", () => {
   assert.ok(ops.some((o) => o.kind === "warn" && /5[78] %/.test(o.text)));
 });
 
+test("Iconomi: skrbniska provizija in dvig 10 USDT", () => {
+  const h = [{ symbol: "USDT", id: "tether", platforms: { Iconomi: { amount: 211, avg_buy_price: 1 } } }];
+  const ops = P.opportunities("Iconomi", P.platformRows(h, { tether: { price: 1 } }, "Iconomi"), { total: 1e6 });
+  assert.ok(ops.some((o) => o.kind === "warn" && /0,5 % letno/.test(o.text) && /5 % stanja/.test(o.text)));
+  assert.ok(P.INFO.Iconomi.fees.length >= 5);
+});
+
 test("vsaka platforma iz config.json ima podatke", () => {
   const cfg = require("../config.json");
   cfg.platforms.forEach((p) => assert.ok(P.INFO[p], "manjka INFO za " + p));
