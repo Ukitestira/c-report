@@ -33,9 +33,18 @@
       tips: ["Nakup v aplikaciji Crypto.com ima vgrajen razpon (spread); Crypto.com Exchange je za vecje posle obicajno cenejsi."],
     },
     "Iconomi": {
-      kind: "posrednik", feesUrl: "https://www.iconomi.com/",
-      fees: null,
-      tips: ["Na Iconomiju imas samo USDT. Ce ne uporabljas strategij (kopiranje portfeljev), je smiselno razmisliti o prenosu na platformo z donosom."],
+      kind: "posrednik", feesUrl: "https://www.iconomi.com/sl/provizije-podrobnosti",
+      fees: [
+        ["Nakup / prodaja posamezne kriptovalute", "0,85 % (pod \u20ac250.000 mes. prometa; nizje: 0,70 % / 0,55 % / 0,40 % / 0,35 %), min. 0,50 \u20ac; brez spreada"],
+        ["Rebalans strategije", "0,45 % od zamenjanega dela (nizje pri vecjem prometu)"],
+        ["Strategije (kopiranje)", "letna provizija za posnemanje vecinoma pod 2 % (0-10 %), provizija na uspesnost vecinoma pod 6 % (0-30 %)"],
+        ["Skrbniska provizija", "0,5 % letno od sredstev"],
+        ["Polog", "kripto in SEPA brezplacno; kartica 3 %"],
+        ["Dvig EUR", "SEPA 0,50-1,50 \u20ac; kartica 3 %"],
+        ["Dvig kripta (fiksno)", "BTC 0,00021, ETH 0,0067, USDC 10, USDT 10"],
+        ["Racun", "brez mesecne provizije (10 \u20ac/mesec le ob nepopolnih podatkih za preverjanje)"],
+      ],
+      tips: [],
     },
     "Binance": {
       kind: "borza", feesUrl: "https://www.binance.com/en/fee/schedule",
@@ -179,6 +188,10 @@
     if (platform === "eToro" && rows.length) {
       out.push({ kind: "warn", text: "eToro zaracuna 1 % ob nakupu in 1 % ob prodaji (skupaj ~2 %). Za kratkorocno (swing) trgovanje je obicajno cenejsa borza, npr. Binance ali Bitstamp." });
     }
+    if (platform === "Iconomi" && s.value > 0) {
+      out.push({ kind: "warn", text: "Iconomi zaracuna 0,5 % letno za hrambo (~" + fmtUsd(s.value * 0.005) + " na leto pri " + fmtUsd(s.value) +
+        "), USDT pa ne prinasa donosa. Dvig USDT stane fiksno 10 USDT (" + Math.round(10 / Math.max(s.value, 1) * 100) + " % stanja), zato je smiselno sredstva ali porabiti na Iconomiju (nakup 0,85 %) ali jih dvigniti naenkrat." });
+    }
     if (platform === "Phantom") {
       var sol = rows.find(function (r) { return r.symbol === "SOL"; });
       if (sol && sol.amount >= 1) {
@@ -186,7 +199,7 @@
       }
       out.push({ kind: "info", text: "Menjave v Phantomu stanejo 0,85 % + omreznina. Za vecje zneske je cenejsa centralizirana borza." });
     }
-    if (s.stable >= 100 && !(info.earn) && platform !== "Nexo") {
+    if (s.stable >= 100 && !(info.earn) && platform !== "Nexo" && platform !== "Iconomi") {
       out.push({ kind: "info", text: fmtUsd(s.stable) + " v stabilnih kovancih tukaj ne prinasa donosa. Lahko jih uporabis za nakupne priloznosti ali preneses na platformo z obrestmi." });
     }
     if (ctx && ctx.total > 0 && s.value / ctx.total >= 0.4) {
